@@ -1,6 +1,5 @@
 import numpy as np
 import pytest
-
 from aeroramp.vision.pipeline import _write_snapshot
 
 
