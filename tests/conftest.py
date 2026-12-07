@@ -45,6 +45,9 @@ def client(seeded: dict[str, str]) -> TestClient:
 
 @pytest.fixture()
 def admin_headers(client: TestClient) -> dict[str, str]:
-    response = client.post("/api/v1/auth/login", json={"email": "admin@aeroramp.local", "password": "AeroRamp-Dev-2026!"})
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@aeroramp.local", "password": "AeroRamp-Dev-2026!"},
+    )
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}

@@ -43,23 +43,51 @@ def probe_video(path: str | Path) -> dict[str, Any]:
     }
 
 
-def _draw_frame(frame, tracks: list[TrackState], zones: list[dict[str, Any]], alerts: list[AlertCandidate]) -> Any:
+def _draw_frame(
+    frame, tracks: list[TrackState], zones: list[dict[str, Any]], alerts: list[AlertCandidate]
+) -> Any:
     for zone in zones:
         polygon = zone.get("polygon") or []
         if len(polygon) >= 3:
             pts = __import__("numpy").array(polygon, dtype="int32")
             cv2.polylines(frame, [pts], True, (255, 255, 255), 2)
             x, y = pts[0]
-            cv2.putText(frame, zone.get("name", "zone"), (int(x), int(y) - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            cv2.putText(
+                frame,
+                zone.get("name", "zone"),
+                (int(x), int(y) - 6),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.5,
+                (255, 255, 255),
+                1,
+            )
     for track in tracks:
         x1, y1, x2, y2 = (int(v) for v in track.latest.bbox)
         cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 230, 120), 2)
-        cv2.putText(frame, f"{track.track_id} {track.class_name} {track.latest.confidence:.2f}", (x1, max(15, y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 230, 120), 1)
+        cv2.putText(
+            frame,
+            f"{track.track_id} {track.class_name} {track.latest.confidence:.2f}",
+            (x1, max(15, y1 - 5)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.45,
+            (0, 230, 120),
+            1,
+        )
         if len(track.points) > 1:
-            points = __import__("numpy").array([p.centroid for p in track.points[-30:]], dtype="int32")
+            points = __import__("numpy").array(
+                [p.centroid for p in track.points[-30:]], dtype="int32"
+            )
             cv2.polylines(frame, [points], False, (0, 220, 255), 2)
     for alert in alerts:
-        cv2.putText(frame, f"REVIEW: {alert.rule_type}", (12, 28 + 22 * alerts.index(alert)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 255), 2)
+        cv2.putText(
+            frame,
+            f"REVIEW: {alert.rule_type}",
+            (12, 28 + 22 * alerts.index(alert)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.55,
+            (0, 0, 255),
+            2,
+        )
     return frame
 
 
@@ -67,7 +95,6 @@ def _write_snapshot(path: Path, frame: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not cv2.imwrite(str(path), frame):
         raise RuntimeError(f"Could not write evidence snapshot: {path}")
-
 
 
 def _alert_key(alert: AlertCandidate) -> str:
@@ -120,6 +147,7 @@ def _extract_clip(
         output_path.unlink(missing_ok=True)
         return False
     return True
+
 
 def process_video(
     video_path: str | Path,
@@ -191,7 +219,13 @@ def process_video(
                     for d in detections
                 ],
                 "tracks": [
-                    {"track_id": t.track_id, "class_name": t.class_name, "bbox": t.latest.bbox, "centroid": t.latest.centroid, "confidence": t.latest.confidence}
+                    {
+                        "track_id": t.track_id,
+                        "class_name": t.class_name,
+                        "bbox": t.latest.bbox,
+                        "centroid": t.latest.centroid,
+                        "confidence": t.latest.confidence,
+                    }
                     for t in active_tracks
                 ],
             }
@@ -219,7 +253,10 @@ def process_video(
         writer.write(_draw_frame(privacy_frame, active_tracks, zones, frame_alerts))
         processed_frames += 1
         if progress_callback and processed_frames % 5 == 0:
-            progress_callback(min(0.99, frame_index / max(frame_count, 1)), {"processed_frames": processed_frames, "timestamp_seconds": timestamp_seconds})
+            progress_callback(
+                min(0.99, frame_index / max(frame_count, 1)),
+                {"processed_frames": processed_frames, "timestamp_seconds": timestamp_seconds},
+            )
         frame_index += 1
     capture.release()
     writer.release()

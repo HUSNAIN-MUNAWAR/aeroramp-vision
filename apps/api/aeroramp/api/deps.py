@@ -32,11 +32,15 @@ def get_current_context(
     db: DbSession,
 ) -> AuthContext:
     if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required"
+        )
     try:
         payload = decode_token(credentials.credentials)
     except jwt.PyJWTError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from exc
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
+        ) from exc
     user = db.get(User, payload.get("sub"))
     organization_id = str(payload.get("org"))
     role = str(payload.get("role"))
@@ -50,7 +54,9 @@ def get_current_context(
         )
     )
     if membership is None:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Organization membership not found")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Organization membership not found"
+        )
     return AuthContext(user, organization_id, role)
 
 
@@ -60,7 +66,9 @@ CurrentContext = Annotated[AuthContext, Depends(get_current_context)]
 def require_permission(permission: str):
     def dependency(context: CurrentContext) -> AuthContext:
         if not has_permission(context.role, permission):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Missing permission: {permission}")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail=f"Missing permission: {permission}"
+            )
         return context
 
     return dependency

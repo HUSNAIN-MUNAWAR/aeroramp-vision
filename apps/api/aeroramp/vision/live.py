@@ -28,7 +28,13 @@ class LiveMetrics:
 class LiveStreamProcessor:
     """RTSP/local-stream processing loop with reconnect and measurable frame sampling."""
 
-    def __init__(self, source: str, detector_backend: str = "motion", inference_fps: float = 4.0, reconnect_delay: float = 2.0) -> None:
+    def __init__(
+        self,
+        source: str,
+        detector_backend: str = "motion",
+        inference_fps: float = 4.0,
+        reconnect_delay: float = 2.0,
+    ) -> None:
         self.source = source
         self.detector = build_detector(detector_backend)
         self.tracker = CentroidTracker()
@@ -67,8 +73,17 @@ class LiveStreamProcessor:
                 detections = self.detector.detect(frame)
                 tracks = self.tracker.update(detections, timestamp_seconds)
                 self.metrics.frames_processed += 1
-                self.metrics.processing_fps = self.metrics.frames_processed / max(time.perf_counter() - started, 1e-9)
-                on_result({"timestamp_seconds": timestamp_seconds, "detections": detections, "tracks": tracks, "metrics": self.metrics})
+                self.metrics.processing_fps = self.metrics.frames_processed / max(
+                    time.perf_counter() - started, 1e-9
+                )
+                on_result(
+                    {
+                        "timestamp_seconds": timestamp_seconds,
+                        "detections": detections,
+                        "tracks": tracks,
+                        "metrics": self.metrics,
+                    }
+                )
                 frame_index += 1
             capture.release()
             self.metrics.connected = False

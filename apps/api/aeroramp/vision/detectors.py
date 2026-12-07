@@ -82,7 +82,9 @@ class YoloDetector(Detector):
         try:
             from ultralytics import YOLO  # type: ignore[import-not-found]
         except ImportError as exc:  # pragma: no cover - optional dependency
-            raise RuntimeError("Install the 'yolo' optional dependency to use this backend") from exc
+            raise RuntimeError(
+                "Install the 'yolo' optional dependency to use this backend"
+            ) from exc
         self.model = YOLO(str(checkpoint))
         self.confidence = confidence
 
@@ -108,5 +110,7 @@ def build_detector(name: str, config: dict[str, Any] | None = None) -> Detector:
     if name == "synthetic_color":
         return SyntheticColorDetector()
     if name == "yolo":
-        return YoloDetector(config.get("checkpoint", "yolo11n.pt"), float(config.get("confidence", 0.3)))
+        return YoloDetector(
+            config.get("checkpoint", "yolo11n.pt"), float(config.get("confidence", 0.3))
+        )
     raise ValueError(f"Unsupported detector backend: {name}")

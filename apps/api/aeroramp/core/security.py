@@ -49,7 +49,9 @@ def create_token(subject: str, organization_id: str, role: str, token_type: str)
         "iat": now,
         "exp": now + lifetime,
     }
-    encoded: str | bytes = jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    encoded: str | bytes = jwt.encode(
+        payload, settings.jwt_secret, algorithm=settings.jwt_algorithm
+    )
     return encoded.decode("utf-8") if isinstance(encoded, bytes) else encoded
 
 

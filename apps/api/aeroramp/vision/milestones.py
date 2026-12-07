@@ -26,9 +26,15 @@ class TurnaroundMilestoneEngine:
         for rule in self.rules:
             for track in tracks:
                 key = (rule.milestone_type, track.track_id)
-                if key in self.emitted or track.class_name != rule.object_class or len(track.points) < 2:
+                if (
+                    key in self.emitted
+                    or track.class_name != rule.object_class
+                    or len(track.points) < 2
+                ):
                     continue
-                points_inside = [p for p in track.points if point_in_polygon(p.centroid, rule.zone_polygon)]
+                points_inside = [
+                    p for p in track.points if point_in_polygon(p.centroid, rule.zone_polygon)
+                ]
                 if len(points_inside) < 2:
                     continue
                 dwell = points_inside[-1].timestamp_seconds - points_inside[0].timestamp_seconds
@@ -36,7 +42,16 @@ class TurnaroundMilestoneEngine:
                     continue
                 persistence = min(1.0, dwell / max(rule.minimum_dwell_seconds * 2, 0.1))
                 confidence = 0.6 * track.confidence_mean + 0.4 * persistence
-                output.append(MilestoneCandidate(rule.milestone_type, points_inside[0].timestamp_seconds, confidence, [track.track_id], rule.observation_kind, {"dwell_seconds": dwell}))
+                output.append(
+                    MilestoneCandidate(
+                        rule.milestone_type,
+                        points_inside[0].timestamp_seconds,
+                        confidence,
+                        [track.track_id],
+                        rule.observation_kind,
+                        {"dwell_seconds": dwell},
+                    )
+                )
                 self.emitted.add(key)
         return output
 
@@ -58,10 +73,14 @@ def evaluate_readiness(milestone_types: set[str], active_high_alerts: int) -> di
         state = "nearly_ready"
     else:
         state = "at_risk"
-    confidence = max(0.0, min(1.0, (len(READINESS_REQUIREMENTS) - len(missing)) / len(READINESS_REQUIREMENTS)))
+    confidence = max(
+        0.0, min(1.0, (len(READINESS_REQUIREMENTS) - len(missing)) / len(READINESS_REQUIREMENTS))
+    )
     return {
         "state": state,
-        "supporting_conditions": [READINESS_REQUIREMENTS[x] for x in READINESS_REQUIREMENTS if x not in missing],
+        "supporting_conditions": [
+            READINESS_REQUIREMENTS[x] for x in READINESS_REQUIREMENTS if x not in missing
+        ],
         "missing_conditions": [READINESS_REQUIREMENTS[x] for x in missing],
         "active_high_severity_alerts": active_high_alerts,
         "confidence": round(confidence, 3),

@@ -4,9 +4,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 
-def test_edge_api_key_sync_and_deduplication(
-    client: TestClient, seeded: dict[str, str]
-) -> None:
+def test_edge_api_key_sync_and_deduplication(client: TestClient, seeded: dict[str, str]) -> None:
     payload = {
         "node_id": seeded["edge_node_id"],
         "deduplication_key": "a" * 64,
@@ -43,9 +41,7 @@ def test_edge_api_key_sync_and_deduplication(
     with SessionLocal() as db:
         events = list(
             db.scalars(
-                select(OperationalEvent).where(
-                    OperationalEvent.observation_kind == "edge_sync"
-                )
+                select(OperationalEvent).where(OperationalEvent.observation_kind == "edge_sync")
             )
         )
         batches = list(db.scalars(select(EdgeSyncBatch)))

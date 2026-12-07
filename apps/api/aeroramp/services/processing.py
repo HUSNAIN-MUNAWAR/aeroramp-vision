@@ -35,7 +35,9 @@ def _metric_scale(calibration: CameraCalibration | None) -> float | None:
         return None
     if not calibration.reference_points:
         return None
-    raw_scales = [p.get("meters_per_pixel") for p in calibration.reference_points if isinstance(p, dict)]
+    raw_scales = [
+        p.get("meters_per_pixel") for p in calibration.reference_points if isinstance(p, dict)
+    ]
     scales: list[float] = [float(v) for v in raw_scales if v is not None]
     return sum(scales) / len(scales) if scales else None
 
@@ -49,8 +51,14 @@ def _velocity_summary(points: list[Any]) -> dict[str, Any]:
         if dt > 0:
             speeds.append(math.dist(first.centroid, second.centroid) / dt)
     first, last = points[0], points[-1]
-    direction = math.degrees(math.atan2(last.centroid[1] - first.centroid[1], last.centroid[0] - first.centroid[0]))
-    return {"mean_pixels_per_second": sum(speeds) / max(len(speeds), 1), "direction_degrees": direction, "metric": False}
+    direction = math.degrees(
+        math.atan2(last.centroid[1] - first.centroid[1], last.centroid[0] - first.centroid[0])
+    )
+    return {
+        "mean_pixels_per_second": sum(speeds) / max(len(speeds), 1),
+        "direction_degrees": direction,
+        "metric": False,
+    }
 
 
 def run_processing_job(job_id: str) -> None:
@@ -67,17 +75,43 @@ def run_processing_job(job_id: str) -> None:
         current_job.status = "preparing"
         current_job.progress = 0.01
         db.commit()
-        zones = list(db.scalars(select(CameraZone).where(CameraZone.camera_id == camera.id, CameraZone.organization_id == current_job.organization_id, CameraZone.active.is_(True))))
-        rules = list(db.scalars(select(SafetyRule).where(SafetyRule.camera_id == camera.id, SafetyRule.organization_id == current_job.organization_id, SafetyRule.active.is_(True))))
+        zones = list(
+            db.scalars(
+                select(CameraZone).where(
+                    CameraZone.camera_id == camera.id,
+                    CameraZone.organization_id == current_job.organization_id,
+                    CameraZone.active.is_(True),
+                )
+            )
+        )
+        rules = list(
+            db.scalars(
+                select(SafetyRule).where(
+                    SafetyRule.camera_id == camera.id,
+                    SafetyRule.organization_id == current_job.organization_id,
+                    SafetyRule.active.is_(True),
+                )
+            )
+        )
         zone_map = {zone.id: zone for zone in zones}
-        calibration = db.scalar(select(CameraCalibration).where(CameraCalibration.camera_id == camera.id, CameraCalibration.organization_id == current_job.organization_id, CameraCalibration.active.is_(True)).order_by(CameraCalibration.version.desc()))
+        calibration = db.scalar(
+            select(CameraCalibration)
+            .where(
+                CameraCalibration.camera_id == camera.id,
+                CameraCalibration.organization_id == current_job.organization_id,
+                CameraCalibration.active.is_(True),
+            )
+            .order_by(CameraCalibration.version.desc())
+        )
         vision_rules = [
             RuleConfig(
                 id=rule.id,
                 rule_type=rule.rule_type,
                 severity=rule.severity,
                 zone_id=rule.zone_id,
-                polygon=zone_map[rule.zone_id].polygon if rule.zone_id and rule.zone_id in zone_map else None,
+                polygon=zone_map[rule.zone_id].polygon
+                if rule.zone_id and rule.zone_id in zone_map
+                else None,
                 config=rule.config,
                 debounce_seconds=rule.debounce_seconds,
                 cooldown_seconds=rule.cooldown_seconds,
@@ -87,9 +121,21 @@ def run_processing_job(job_id: str) -> None:
         milestone_rules: list[MilestoneRule] = []
         for zone in zones:
             if zone.zone_type == "aircraft_safety_envelope":
-                milestone_rules.append(MilestoneRule("aircraft_on_block", "aircraft", zone.polygon, 2.0, "rule_inference"))
+                milestone_rules.append(
+                    MilestoneRule(
+                        "aircraft_on_block", "aircraft", zone.polygon, 2.0, "rule_inference"
+                    )
+                )
             if zone.zone_type in {"service_zone", "equipment_staging_area"}:
-                milestone_rules.append(MilestoneRule("unclassified_service_vehicle_present", "service_vehicle", zone.polygon, 1.0, "rule_inference"))
+                milestone_rules.append(
+                    MilestoneRule(
+                        "unclassified_service_vehicle_present",
+                        "service_vehicle",
+                        zone.polygon,
+                        1.0,
+                        "rule_inference",
+                    )
+                )
         output_dir = settings.evidence_dir / current_job.id
         current_job.status = "running"
         db.commit()
@@ -129,7 +175,9 @@ def run_processing_job(job_id: str) -> None:
                 ],
                 vision_rules,
                 milestone_rules,
-                target_fps=float((camera.processing_profile or {}).get("inference_fps", settings.inference_fps)),
+                target_fps=float(
+                    (camera.processing_profile or {}).get("inference_fps", settings.inference_fps)
+                ),
                 metric_scale=_metric_scale(calibration),
                 progress_callback=progress,
                 cancel_callback=cancelled,
@@ -149,7 +197,15 @@ def run_processing_job(job_id: str) -> None:
                     end_seconds=track.points[-1].timestamp_seconds,
                     confidence_mean=track.confidence_mean,
                     bbox_history_path=result.observation_path,
-                    centroid_history=[{"timestamp_seconds": p.timestamp_seconds, "centroid": p.centroid, "bbox": p.bbox, "confidence": p.confidence} for p in track.points],
+                    centroid_history=[
+                        {
+                            "timestamp_seconds": p.timestamp_seconds,
+                            "centroid": p.centroid,
+                            "bbox": p.bbox,
+                            "confidence": p.confidence,
+                        }
+                        for p in track.points
+                    ],
                     velocity_summary=_velocity_summary(track.points),
                     zone_history=[],
                     status="terminated",
@@ -160,7 +216,13 @@ def run_processing_job(job_id: str) -> None:
             for milestone in result.milestones:
                 if not current_job.turnaround_id:
                     continue
-                existing = db.scalar(select(TurnaroundMilestone).where(TurnaroundMilestone.turnaround_id == current_job.turnaround_id, TurnaroundMilestone.milestone_type == milestone.milestone_type, TurnaroundMilestone.organization_id == current_job.organization_id))
+                existing = db.scalar(
+                    select(TurnaroundMilestone).where(
+                        TurnaroundMilestone.turnaround_id == current_job.turnaround_id,
+                        TurnaroundMilestone.milestone_type == milestone.milestone_type,
+                        TurnaroundMilestone.organization_id == current_job.organization_id,
+                    )
+                )
                 if existing:
                     continue
                 milestone_row = TurnaroundMilestone(
@@ -171,34 +233,56 @@ def run_processing_job(job_id: str) -> None:
                     end_seconds=None,
                     observation_kind=milestone.observation_kind,
                     confidence=milestone.confidence,
-                    supporting_track_ids=[track_db_ids[x] for x in milestone.supporting_track_ids if x in track_db_ids],
-                    original_prediction={"metadata": milestone.metadata, "timestamp_seconds": milestone.timestamp_seconds},
+                    supporting_track_ids=[
+                        track_db_ids[x] for x in milestone.supporting_track_ids if x in track_db_ids
+                    ],
+                    original_prediction={
+                        "metadata": milestone.metadata,
+                        "timestamp_seconds": milestone.timestamp_seconds,
+                    },
                 )
                 db.add(milestone_row)
-                db.add(OperationalEvent(
-                    organization_id=current_job.organization_id,
-                    camera_id=current_job.camera_id,
-                    processing_job_id=current_job.id,
-                    turnaround_id=current_job.turnaround_id,
-                    event_type=milestone.milestone_type,
-                    timestamp_seconds=milestone.timestamp_seconds,
-                    observation_kind=milestone.observation_kind,
-                    confidence=milestone.confidence,
-                    supporting_track_ids=milestone_row.supporting_track_ids,
-                    metadata_json=milestone.metadata,
-                ))
+                db.add(
+                    OperationalEvent(
+                        organization_id=current_job.organization_id,
+                        camera_id=current_job.camera_id,
+                        processing_job_id=current_job.id,
+                        turnaround_id=current_job.turnaround_id,
+                        event_type=milestone.milestone_type,
+                        timestamp_seconds=milestone.timestamp_seconds,
+                        observation_kind=milestone.observation_kind,
+                        confidence=milestone.confidence,
+                        supporting_track_ids=milestone_row.supporting_track_ids,
+                        metadata_json=milestone.metadata,
+                    )
+                )
             for candidate in result.alerts:
                 key = deduplication_key(candidate, current_job.id)
-                if db.scalar(select(SafetyAlert).where(SafetyAlert.deduplication_key == key, SafetyAlert.organization_id == current_job.organization_id)):
+                if db.scalar(
+                    select(SafetyAlert).where(
+                        SafetyAlert.deduplication_key == key,
+                        SafetyAlert.organization_id == current_job.organization_id,
+                    )
+                ):
                     continue
-                related = [track_db_ids[candidate.track_id]] if candidate.track_id in track_db_ids else []
+                related = (
+                    [track_db_ids[candidate.track_id]] if candidate.track_id in track_db_ids else []
+                )
                 prefix = f"{candidate.rule_id}-{candidate.track_id}-"
                 snapshot_match = next(
-                    (path for snapshot_key, path in result.snapshots.items() if snapshot_key.startswith(prefix)),
+                    (
+                        path
+                        for snapshot_key, path in result.snapshots.items()
+                        if snapshot_key.startswith(prefix)
+                    ),
                     None,
                 )
                 clip_match = next(
-                    (path for clip_key, path in result.evidence_clips.items() if clip_key.startswith(prefix)),
+                    (
+                        path
+                        for clip_key, path in result.evidence_clips.items()
+                        if clip_key.startswith(prefix)
+                    ),
                     result.annotated_video_path,
                 )
                 alert = SafetyAlert(
@@ -220,12 +304,29 @@ def run_processing_job(job_id: str) -> None:
                 )
                 db.add(alert)
                 db.flush()
-                db.add(Notification(organization_id=current_job.organization_id, notification_type="high_severity_alert" if candidate.severity in {"high", "critical"} else "safety_alert", payload={"alert_id": alert.id, "rule_type": candidate.rule_type, "severity": candidate.severity}, status="pending"))
+                db.add(
+                    Notification(
+                        organization_id=current_job.organization_id,
+                        notification_type="high_severity_alert"
+                        if candidate.severity in {"high", "critical"}
+                        else "safety_alert",
+                        payload={
+                            "alert_id": alert.id,
+                            "rule_type": candidate.rule_type,
+                            "severity": candidate.severity,
+                        },
+                        status="pending",
+                    )
+                )
                 evidence_metadata = {
                     "rule_version": 1,
                     "camera_calibration_version": calibration.version if calibration else None,
-                    "pre_event_seconds": float((camera.processing_profile or {}).get("evidence_before_seconds", 3.0)),
-                    "post_event_seconds": float((camera.processing_profile or {}).get("evidence_after_seconds", 3.0)),
+                    "pre_event_seconds": float(
+                        (camera.processing_profile or {}).get("evidence_before_seconds", 3.0)
+                    ),
+                    "post_event_seconds": float(
+                        (camera.processing_profile or {}).get("evidence_after_seconds", 3.0)
+                    ),
                 }
                 if snapshot_match:
                     db.add(
@@ -238,9 +339,7 @@ def run_processing_job(job_id: str) -> None:
                             redacted=bool(result.metadata.get("privacy_applied")),
                             metadata_json={
                                 **evidence_metadata,
-                                "privacy_applied": bool(
-                                    result.metadata.get("privacy_applied")
-                                ),
+                                "privacy_applied": bool(result.metadata.get("privacy_applied")),
                             },
                         )
                     )
@@ -255,23 +354,30 @@ def run_processing_job(job_id: str) -> None:
                             redacted=bool(result.metadata.get("privacy_applied")),
                             metadata_json={
                                 **evidence_metadata,
-                                "privacy_applied": bool(
-                                    result.metadata.get("privacy_applied")
-                                ),
+                                "privacy_applied": bool(result.metadata.get("privacy_applied")),
                             },
                         )
                     )
             if current_job.turnaround_id:
                 turnaround = db.get(Turnaround, current_job.turnaround_id)
-                if turnaround and any(m.milestone_type == "aircraft_on_block" for m in result.milestones):
+                if turnaround and any(
+                    m.milestone_type == "aircraft_on_block" for m in result.milestones
+                ):
                     turnaround.status = "on_stand"
-                    turnaround.detection_confidence = max(m.confidence for m in result.milestones if m.milestone_type == "aircraft_on_block")
+                    turnaround.detection_confidence = max(
+                        m.confidence
+                        for m in result.milestones
+                        if m.milestone_type == "aircraft_on_block"
+                    )
             current_job.status = "completed"
             current_job.progress = 1.0
             current_job.metrics = result.metadata
             db.commit()
         except Exception as exc:
-            logger.exception("processing_job_failed", extra={"job_id": current_job.id, "camera_id": current_job.camera_id})
+            logger.exception(
+                "processing_job_failed",
+                extra={"job_id": current_job.id, "camera_id": current_job.camera_id},
+            )
             db.rollback()
             failed_job = db.get(ProcessingJob, job_id)
             if failed_job:

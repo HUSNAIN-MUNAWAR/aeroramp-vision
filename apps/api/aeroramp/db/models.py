@@ -38,8 +38,12 @@ class User(Base, IdMixin, TimestampMixin):
 
 class OrganizationMembership(Base, IdMixin, TimestampMixin):
     __tablename__ = "organization_memberships"
-    __table_args__ = (UniqueConstraint("organization_id", "user_id", name="uq_membership_org_user"),)
-    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    __table_args__ = (
+        UniqueConstraint("organization_id", "user_id", name="uq_membership_org_user"),
+    )
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     role: Mapped[str] = mapped_column(String(64), index=True)
     user: Mapped[User] = relationship(back_populates="memberships")
@@ -179,10 +183,16 @@ class Turnaround(Base, IdMixin, TimestampMixin):
     flight_number: Mapped[str] = mapped_column(String(32), index=True)
     aircraft_registration: Mapped[str | None] = mapped_column(String(32), nullable=True)
     aircraft_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    scheduled_arrival: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scheduled_arrival: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     actual_on_block: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    scheduled_departure: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    actual_off_block: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scheduled_departure: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    actual_off_block: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     status: Mapped[str] = mapped_column(String(40), default="scheduled", index=True)
     detection_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     manual_review_state: Mapped[str] = mapped_column(String(32), default="not_reviewed")
@@ -193,7 +203,9 @@ class ObjectTrack(Base, IdMixin, TimestampMixin):
     __table_args__ = (Index("ix_track_job_external", "processing_job_id", "external_track_id"),)
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
     camera_id: Mapped[str] = mapped_column(ForeignKey("cameras.id"), index=True)
-    processing_job_id: Mapped[str | None] = mapped_column(ForeignKey("processing_jobs.id"), index=True, nullable=True)
+    processing_job_id: Mapped[str | None] = mapped_column(
+        ForeignKey("processing_jobs.id"), index=True, nullable=True
+    )
     turnaround_id: Mapped[str | None] = mapped_column(ForeignKey("turnarounds.id"), nullable=True)
     external_track_id: Mapped[int] = mapped_column(Integer)
     object_class: Mapped[str] = mapped_column(String(80), index=True)
@@ -291,7 +303,9 @@ class Incident(Base, IdMixin, TimestampMixin):
 class IncidentNote(Base, IdMixin, TimestampMixin):
     __tablename__ = "incident_notes"
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), index=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), index=True
+    )
     author_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     body: Mapped[str] = mapped_column(Text)
 
@@ -327,7 +341,9 @@ class ModelDeployment(Base, IdMixin, TimestampMixin):
     __tablename__ = "model_deployments"
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
     model_version_id: Mapped[str] = mapped_column(ForeignKey("model_versions.id"), index=True)
-    camera_id: Mapped[str | None] = mapped_column(ForeignKey("cameras.id"), nullable=True, index=True)
+    camera_id: Mapped[str | None] = mapped_column(
+        ForeignKey("cameras.id"), nullable=True, index=True
+    )
     edge_node_id: Mapped[str | None] = mapped_column(
         ForeignKey("edge_nodes.id"), nullable=True, index=True
     )

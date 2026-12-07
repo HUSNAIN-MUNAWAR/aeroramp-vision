@@ -11,7 +11,9 @@ def export(args: argparse.Namespace) -> dict[str, Any]:
     try:
         from ultralytics import YOLO  # type: ignore[import-not-found]
     except ImportError as exc:
-        raise RuntimeError("Install the optional export dependencies with pip install -e '.[yolo]'") from exc
+        raise RuntimeError(
+            "Install the optional export dependencies with pip install -e '.[yolo]'"
+        ) from exc
     if not args.checkpoint.exists():
         raise FileNotFoundError(args.checkpoint)
     exported = YOLO(str(args.checkpoint)).export(
@@ -35,7 +37,9 @@ def export(args: argparse.Namespace) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Export a trained detector to a safer deployment format")
+    parser = argparse.ArgumentParser(
+        description="Export a trained detector to a safer deployment format"
+    )
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--format", choices=["onnx"], default="onnx")
     parser.add_argument("--imgsz", type=int, default=960)

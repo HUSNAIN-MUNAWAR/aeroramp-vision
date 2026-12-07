@@ -50,8 +50,7 @@ def evaluate_timed_events(
             truth_index
             for truth_index in remaining
             if _event_type(ground_truth[truth_index]) == prediction_type
-            and abs(_event_time(ground_truth[truth_index]) - prediction_time)
-            <= tolerance_seconds
+            and abs(_event_time(ground_truth[truth_index]) - prediction_time) <= tolerance_seconds
         ]
         if not candidates:
             unmatched_predictions.append(prediction_index)
@@ -79,8 +78,12 @@ def evaluate_timed_events(
     true_positive = len(matches)
     false_positive = len(unmatched_predictions)
     false_negative = len(remaining)
-    precision = true_positive / (true_positive + false_positive) if true_positive + false_positive else 0.0
-    recall = true_positive / (true_positive + false_negative) if true_positive + false_negative else 0.0
+    precision = (
+        true_positive / (true_positive + false_positive) if true_positive + false_positive else 0.0
+    )
+    recall = (
+        true_positive / (true_positive + false_negative) if true_positive + false_negative else 0.0
+    )
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
     mean_absolute_timing_error = (
         sum(float(match["absolute_timing_error_seconds"]) for match in matches) / true_positive

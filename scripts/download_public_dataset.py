@@ -12,18 +12,14 @@ import cv2
 DATASET_TITLE = "Aerospace Ground Equipment ensures aircraft are ready for flight"
 PUBLISHER = "DVIDS / U.S. Air Force"
 SOURCE_PAGE = (
-    "https://www.dvidshub.net/video/838428/"
-    "aerospace-ground-equipment-ensures-aircraft-ready-flight"
+    "https://www.dvidshub.net/video/838428/aerospace-ground-equipment-ensures-aircraft-ready-flight"
 )
 COPYRIGHT_PAGE = "https://www.dvidshub.net/about/copyright"
 HLS_SOURCE = (
     "https://d34w7g4gy10iej.cloudfront.net/video/2204/DOD_108909050/"
     "DOD_108909050-768x432-1200k-hls_8.m3u8"
 )
-FULL_MP4_SOURCE = (
-    "https://d34w7g4gy10iej.cloudfront.net/video/2204/DOD_108909050/"
-    "DOD_108909050.mp4"
-)
+FULL_MP4_SOURCE = "https://d34w7g4gy10iej.cloudfront.net/video/2204/DOD_108909050/DOD_108909050.mp4"
 
 
 def sha256_file(path: Path) -> str:
@@ -115,7 +111,9 @@ def transcode_clip(
     }
 
 
-def write_manifest(path: Path, output_video: Path, source_url: str, metrics: dict[str, Any]) -> None:
+def write_manifest(
+    path: Path, output_video: Path, source_url: str, metrics: dict[str, Any]
+) -> None:
     manifest = {
         "dataset_title": DATASET_TITLE,
         "publisher": PUBLISHER,

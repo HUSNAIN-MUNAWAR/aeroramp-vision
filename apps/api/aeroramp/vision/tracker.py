@@ -35,7 +35,9 @@ class CentroidTracker:
                 continue
             detection = detections[detection_idx]
             self.tracks[track_id].points.append(
-                TrackPoint(timestamp_seconds, detection.bbox, detection.centroid, detection.confidence)
+                TrackPoint(
+                    timestamp_seconds, detection.bbox, detection.centroid, detection.confidence
+                )
             )
             self.tracks[track_id].missed_frames = 0
             matched_tracks.add(track_id)
@@ -52,7 +54,9 @@ class CentroidTracker:
             detection = detections[idx]
             track = TrackState(track_id=self.next_id, class_name=detection.class_name)
             track.points.append(
-                TrackPoint(timestamp_seconds, detection.bbox, detection.centroid, detection.confidence)
+                TrackPoint(
+                    timestamp_seconds, detection.bbox, detection.centroid, detection.confidence
+                )
             )
             self.tracks[self.next_id] = track
             self.next_id += 1

@@ -5,14 +5,21 @@ from fastapi.testclient import TestClient
 from scripts.generate_synthetic_video import generate
 
 
-def test_end_to_end_processing_and_review(client: TestClient, admin_headers: dict[str, str], seeded: dict[str, str], tmp_path: Path) -> None:
+def test_end_to_end_processing_and_review(
+    client: TestClient, admin_headers: dict[str, str], seeded: dict[str, str], tmp_path: Path
+) -> None:
     video = tmp_path / "ramp.mp4"
     generate(video, seconds=8)
     with video.open("rb") as handle:
         response = client.post(
             "/api/v1/videos/upload",
             headers=admin_headers,
-            data={"camera_id": seeded["camera_id"], "turnaround_id": seeded["turnaround_id"], "detector_backend": "synthetic_color", "run_now": "false"},
+            data={
+                "camera_id": seeded["camera_id"],
+                "turnaround_id": seeded["turnaround_id"],
+                "detector_backend": "synthetic_color",
+                "run_now": "false",
+            },
             files={"file": ("ramp.mp4", handle, "video/mp4")},
         )
     assert response.status_code == 201, response.text
@@ -32,7 +39,15 @@ def test_end_to_end_processing_and_review(client: TestClient, admin_headers: dic
     clip = client.get(f"/api/v1/evidence/{alert_id}/clip", headers=admin_headers)
     assert clip.status_code == 200
     assert len(clip.content) > 0
-    review = client.patch(f"/api/v1/alerts/{alert_id}", headers=admin_headers, json={"status": "confirmed", "notes": "Reviewed against the synchronized evidence", "resolution_reason": "Confirmed as a test fixture event"})
+    review = client.patch(
+        f"/api/v1/alerts/{alert_id}",
+        headers=admin_headers,
+        json={
+            "status": "confirmed",
+            "notes": "Reviewed against the synchronized evidence",
+            "resolution_reason": "Confirmed as a test fixture event",
+        },
+    )
     assert review.status_code == 200
     assert review.json()["status"] == "confirmed"
     incident_response = client.post(
@@ -68,7 +83,10 @@ def test_end_to_end_processing_and_review(client: TestClient, admin_headers: dic
 
 
 def test_tenant_isolation(client: TestClient, seeded: dict[str, str]) -> None:
-    login = client.post("/api/v1/auth/login", json={"email": "outsider@aeroramp.local", "password": "AeroRamp-Dev-2026!"})
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "outsider@aeroramp.local", "password": "AeroRamp-Dev-2026!"},
+    )
     assert login.status_code == 200
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     detail = client.get(f"/api/v1/turnarounds/{seeded['turnaround_id']}", headers=headers)

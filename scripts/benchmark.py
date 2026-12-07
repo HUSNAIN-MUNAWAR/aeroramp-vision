@@ -14,6 +14,25 @@ if __name__ == "__main__":
     parser.add_argument("--fps", type=float, default=4.0)
     args = parser.parse_args()
     before = psutil.Process().memory_info().rss
-    result = process_video(args.video, Path("storage/benchmarks") / args.video.stem, args.detector, {}, [], [], [], target_fps=args.fps)
+    result = process_video(
+        args.video,
+        Path("storage/benchmarks") / args.video.stem,
+        args.detector,
+        {},
+        [],
+        [],
+        [],
+        target_fps=args.fps,
+    )
     after = psutil.Process().memory_info().rss
-    print(json.dumps({**result.metadata, "memory_rss_before": before, "memory_rss_after": after, "memory_delta": after - before}, indent=2))
+    print(
+        json.dumps(
+            {
+                **result.metadata,
+                "memory_rss_before": before,
+                "memory_rss_after": after,
+                "memory_delta": after - before,
+            },
+            indent=2,
+        )
+    )

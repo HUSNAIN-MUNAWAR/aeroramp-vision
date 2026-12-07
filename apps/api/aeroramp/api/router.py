@@ -115,7 +115,10 @@ def _ensure_tenant(row: Any, context: AuthContext) -> Any:
 def _audit_request(request: Request) -> tuple[str | None, dict[str, Any]]:
     return (
         getattr(request.state, "request_id", None),
-        {"client": request.client.host if request.client else None, "user_agent": request.headers.get("user-agent")},
+        {
+            "client": request.client.host if request.client else None,
+            "user_agent": request.headers.get("user-agent"),
+        },
     )
 
 
@@ -137,16 +140,42 @@ def login(payload: LoginRequest, request: Request, db: DbSession) -> TokenRespon
     request_id, ip_metadata = _audit_request(request)
     if not user or not verify_password(payload.password, user.password_hash):
         if user:
-            membership = db.scalar(select(OrganizationMembership).where(OrganizationMembership.user_id == user.id))
+            membership = db.scalar(
+                select(OrganizationMembership).where(OrganizationMembership.user_id == user.id)
+            )
             if membership:
-                record_audit(db, membership.organization_id, user.id, "login.failed", "user", user.id, request_id=request_id, ip_metadata=ip_metadata)
+                record_audit(
+                    db,
+                    membership.organization_id,
+                    user.id,
+                    "login.failed",
+                    "user",
+                    user.id,
+                    request_id=request_id,
+                    ip_metadata=ip_metadata,
+                )
                 db.commit()
         raise HTTPException(status_code=401, detail="Invalid credentials")
-    memberships = list(db.scalars(select(OrganizationMembership).where(OrganizationMembership.user_id == user.id)))
-    membership = next((m for m in memberships if m.organization_id == payload.organization_id), None) if payload.organization_id else (memberships[0] if memberships else None)
+    memberships = list(
+        db.scalars(select(OrganizationMembership).where(OrganizationMembership.user_id == user.id))
+    )
+    membership = (
+        next((m for m in memberships if m.organization_id == payload.organization_id), None)
+        if payload.organization_id
+        else (memberships[0] if memberships else None)
+    )
     if not membership:
         raise HTTPException(status_code=403, detail="No organization membership available")
-    record_audit(db, membership.organization_id, user.id, "login.success", "user", user.id, request_id=request_id, ip_metadata=ip_metadata)
+    record_audit(
+        db,
+        membership.organization_id,
+        user.id,
+        "login.success",
+        "user",
+        user.id,
+        request_id=request_id,
+        ip_metadata=ip_metadata,
+    )
     db.commit()
     return TokenResponse(
         access_token=create_token(user.id, membership.organization_id, membership.role, "access"),
@@ -163,8 +192,12 @@ def refresh(refresh_token: Annotated[str, Form()]) -> TokenResponse:
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=401, detail="Invalid refresh token") from exc
     return TokenResponse(
-        access_token=create_token(str(payload["sub"]), str(payload["org"]), str(payload["role"]), "access"),
-        refresh_token=create_token(str(payload["sub"]), str(payload["org"]), str(payload["role"]), "refresh"),
+        access_token=create_token(
+            str(payload["sub"]), str(payload["org"]), str(payload["role"]), "access"
+        ),
+        refresh_token=create_token(
+            str(payload["sub"]), str(payload["org"]), str(payload["role"]), "refresh"
+        ),
         organization_id=str(payload["org"]),
         role=str(payload["role"]),
     )
@@ -172,7 +205,9 @@ def refresh(refresh_token: Annotated[str, Form()]) -> TokenResponse:
 
 @router.get("/auth/me", response_model=UserOut)
 def me(context: CurrentContext) -> UserOut:
-    return UserOut.model_validate(context.user).model_copy(update={"role": context.role, "organization_id": context.organization_id})
+    return UserOut.model_validate(context.user).model_copy(
+        update={"role": context.role, "organization_id": context.organization_id}
+    )
 
 
 @router.get("/organizations/current", response_model=OrganizationOut)
@@ -184,24 +219,54 @@ def current_organization(context: CurrentContext, db: DbSession) -> Organization
 
 
 @router.get("/airports", response_model=list[AirportOut])
-def list_airports(context: CurrentContext, db: DbSession, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)) -> list[Airport]:
-    return list(db.scalars(select(Airport).where(Airport.organization_id == context.organization_id).order_by(Airport.name).limit(limit).offset(offset)))
+def list_airports(
+    context: CurrentContext,
+    db: DbSession,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> list[Airport]:
+    return list(
+        db.scalars(
+            select(Airport)
+            .where(Airport.organization_id == context.organization_id)
+            .order_by(Airport.name)
+            .limit(limit)
+            .offset(offset)
+        )
+    )
 
 
 @router.post("/airports", response_model=AirportOut, status_code=201)
-def create_airport(payload: AirportCreate, request: Request, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("airports.manage"))]) -> Airport:
+def create_airport(
+    payload: AirportCreate,
+    request: Request,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("airports.manage"))],
+) -> Airport:
     row = Airport(organization_id=context.organization_id, **payload.model_dump())
     db.add(row)
     db.flush()
     request_id, ip = _audit_request(request)
-    record_audit(db, context.organization_id, context.user.id, "airport.create", "airport", row.id, new_state=payload.model_dump(mode="json"), request_id=request_id, ip_metadata=ip)
+    record_audit(
+        db,
+        context.organization_id,
+        context.user.id,
+        "airport.create",
+        "airport",
+        row.id,
+        new_state=payload.model_dump(mode="json"),
+        request_id=request_id,
+        ip_metadata=ip,
+    )
     db.commit()
     db.refresh(row)
     return row
 
 
 @router.get("/stands", response_model=list[StandOut])
-def list_stands(context: CurrentContext, db: DbSession, airport_id: str | None = None) -> list[Stand]:
+def list_stands(
+    context: CurrentContext, db: DbSession, airport_id: str | None = None
+) -> list[Stand]:
     query = select(Stand).where(Stand.organization_id == context.organization_id)
     if airport_id:
         query = query.where(Stand.airport_id == airport_id)
@@ -209,19 +274,36 @@ def list_stands(context: CurrentContext, db: DbSession, airport_id: str | None =
 
 
 @router.post("/stands", response_model=StandOut, status_code=201)
-def create_stand(payload: StandCreate, request: Request, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("stands.manage"))]) -> Stand:
+def create_stand(
+    payload: StandCreate,
+    request: Request,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("stands.manage"))],
+) -> Stand:
     _ensure_tenant(db.get(Airport, payload.airport_id), context)
     row = Stand(organization_id=context.organization_id, **payload.model_dump())
     db.add(row)
     db.flush()
     request_id, ip = _audit_request(request)
-    record_audit(db, context.organization_id, context.user.id, "stand.create", "stand", row.id, new_state=payload.model_dump(mode="json"), request_id=request_id, ip_metadata=ip)
+    record_audit(
+        db,
+        context.organization_id,
+        context.user.id,
+        "stand.create",
+        "stand",
+        row.id,
+        new_state=payload.model_dump(mode="json"),
+        request_id=request_id,
+        ip_metadata=ip,
+    )
     db.commit()
     return row
 
 
 @router.get("/cameras", response_model=list[CameraOut])
-def list_cameras(context: CurrentContext, db: DbSession, stand_id: str | None = None) -> list[Camera]:
+def list_cameras(
+    context: CurrentContext, db: DbSession, stand_id: str | None = None
+) -> list[Camera]:
     query = select(Camera).where(Camera.organization_id == context.organization_id)
     if stand_id:
         query = query.where(Camera.stand_id == stand_id)
@@ -229,87 +311,203 @@ def list_cameras(context: CurrentContext, db: DbSession, stand_id: str | None = 
 
 
 @router.post("/cameras", response_model=CameraOut, status_code=201)
-def create_camera(payload: CameraCreate, request: Request, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("cameras.manage"))]) -> Camera:
+def create_camera(
+    payload: CameraCreate,
+    request: Request,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("cameras.manage"))],
+) -> Camera:
     _ensure_tenant(db.get(Airport, payload.airport_id), context)
     if payload.stand_id:
         _ensure_tenant(db.get(Stand, payload.stand_id), context)
     data = payload.model_dump(exclude={"stream_url"})
-    row = Camera(organization_id=context.organization_id, **data, stream_url_encrypted=encrypt_secret(payload.stream_url) if payload.stream_url else None)
+    row = Camera(
+        organization_id=context.organization_id,
+        **data,
+        stream_url_encrypted=encrypt_secret(payload.stream_url) if payload.stream_url else None,
+    )
     db.add(row)
     db.flush()
     request_id, ip = _audit_request(request)
-    record_audit(db, context.organization_id, context.user.id, "camera.create", "camera", row.id, new_state={**data, "stream_url": "[REDACTED]" if payload.stream_url else None}, request_id=request_id, ip_metadata=ip)
+    record_audit(
+        db,
+        context.organization_id,
+        context.user.id,
+        "camera.create",
+        "camera",
+        row.id,
+        new_state={**data, "stream_url": "[REDACTED]" if payload.stream_url else None},
+        request_id=request_id,
+        ip_metadata=ip,
+    )
     db.commit()
     return row
 
 
 @router.post("/calibrations", status_code=201)
-def create_calibration(payload: CalibrationCreate, request: Request, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("zones.manage"))]) -> dict[str, Any]:
+def create_calibration(
+    payload: CalibrationCreate,
+    request: Request,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("zones.manage"))],
+) -> dict[str, Any]:
     camera = _ensure_tenant(db.get(Camera, payload.camera_id), context)
-    previous = db.scalar(select(CameraCalibration).where(CameraCalibration.camera_id == camera.id, CameraCalibration.organization_id == context.organization_id, CameraCalibration.active.is_(True)).order_by(CameraCalibration.version.desc()))
+    previous = db.scalar(
+        select(CameraCalibration)
+        .where(
+            CameraCalibration.camera_id == camera.id,
+            CameraCalibration.organization_id == context.organization_id,
+            CameraCalibration.active.is_(True),
+        )
+        .order_by(CameraCalibration.version.desc())
+    )
     if previous:
         previous.active = False
     version = (previous.version + 1) if previous else 1
-    row = CameraCalibration(organization_id=context.organization_id, version=version, active=True, **payload.model_dump())
+    row = CameraCalibration(
+        organization_id=context.organization_id,
+        version=version,
+        active=True,
+        **payload.model_dump(),
+    )
     db.add(row)
-    camera.calibration_state = "calibrated_metric" if payload.ground_plane_units in {"meter", "meters", "m"} else "calibrated_image_space"
+    camera.calibration_state = (
+        "calibrated_metric"
+        if payload.ground_plane_units in {"meter", "meters", "m"}
+        else "calibrated_image_space"
+    )
     db.flush()
     request_id, ip = _audit_request(request)
-    record_audit(db, context.organization_id, context.user.id, "calibration.create", "camera_calibration", row.id, previous_state={"version": previous.version} if previous else {}, new_state={"version": version, **payload.model_dump(mode="json")}, request_id=request_id, ip_metadata=ip)
+    record_audit(
+        db,
+        context.organization_id,
+        context.user.id,
+        "calibration.create",
+        "camera_calibration",
+        row.id,
+        previous_state={"version": previous.version} if previous else {},
+        new_state={"version": version, **payload.model_dump(mode="json")},
+        request_id=request_id,
+        ip_metadata=ip,
+    )
     db.commit()
-    return {"id": row.id, "camera_id": row.camera_id, "version": row.version, "ground_plane_units": row.ground_plane_units, "active": row.active}
+    return {
+        "id": row.id,
+        "camera_id": row.camera_id,
+        "version": row.version,
+        "ground_plane_units": row.ground_plane_units,
+        "active": row.active,
+    }
 
 
 @router.get("/zones", response_model=list[ZoneOut])
-def list_zones(context: CurrentContext, db: DbSession, camera_id: str | None = None) -> list[CameraZone]:
-    query = select(CameraZone).where(CameraZone.organization_id == context.organization_id, CameraZone.active.is_(True))
+def list_zones(
+    context: CurrentContext, db: DbSession, camera_id: str | None = None
+) -> list[CameraZone]:
+    query = select(CameraZone).where(
+        CameraZone.organization_id == context.organization_id, CameraZone.active.is_(True)
+    )
     if camera_id:
         query = query.where(CameraZone.camera_id == camera_id)
     return list(db.scalars(query.order_by(CameraZone.name)))
 
 
 @router.post("/zones", response_model=ZoneOut, status_code=201)
-def create_zone(payload: ZoneCreate, request: Request, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("zones.manage"))]) -> CameraZone:
+def create_zone(
+    payload: ZoneCreate,
+    request: Request,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("zones.manage"))],
+) -> CameraZone:
     _ensure_tenant(db.get(Camera, payload.camera_id), context)
     if not valid_polygon(payload.polygon):
-        raise HTTPException(status_code=422, detail="Polygon must contain at least three points and be geometrically valid")
+        raise HTTPException(
+            status_code=422,
+            detail="Polygon must contain at least three points and be geometrically valid",
+        )
     row = CameraZone(organization_id=context.organization_id, **payload.model_dump())
     db.add(row)
     db.flush()
     request_id, ip = _audit_request(request)
-    record_audit(db, context.organization_id, context.user.id, "zone.create", "camera_zone", row.id, new_state=payload.model_dump(mode="json"), request_id=request_id, ip_metadata=ip)
+    record_audit(
+        db,
+        context.organization_id,
+        context.user.id,
+        "zone.create",
+        "camera_zone",
+        row.id,
+        new_state=payload.model_dump(mode="json"),
+        request_id=request_id,
+        ip_metadata=ip,
+    )
     db.commit()
     return row
 
 
 @router.get("/safety-rules", response_model=list[RuleOut])
-def list_rules(context: CurrentContext, db: DbSession, camera_id: str | None = None) -> list[SafetyRule]:
-    query = select(SafetyRule).where(SafetyRule.organization_id == context.organization_id, SafetyRule.active.is_(True))
+def list_rules(
+    context: CurrentContext, db: DbSession, camera_id: str | None = None
+) -> list[SafetyRule]:
+    query = select(SafetyRule).where(
+        SafetyRule.organization_id == context.organization_id, SafetyRule.active.is_(True)
+    )
     if camera_id:
         query = query.where(SafetyRule.camera_id == camera_id)
     return list(db.scalars(query.order_by(SafetyRule.name)))
 
 
 @router.post("/safety-rules", response_model=RuleOut, status_code=201)
-def create_rule(payload: RuleCreate, request: Request, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("zones.manage"))]) -> SafetyRule:
+def create_rule(
+    payload: RuleCreate,
+    request: Request,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("zones.manage"))],
+) -> SafetyRule:
     _ensure_tenant(db.get(Camera, payload.camera_id), context)
     if payload.zone_id:
         _ensure_tenant(db.get(CameraZone, payload.zone_id), context)
     if payload.rule_type == "excess_speed":
-        calibration = db.scalar(select(CameraCalibration).where(CameraCalibration.camera_id == payload.camera_id, CameraCalibration.organization_id == context.organization_id, CameraCalibration.active.is_(True)))
+        calibration = db.scalar(
+            select(CameraCalibration).where(
+                CameraCalibration.camera_id == payload.camera_id,
+                CameraCalibration.organization_id == context.organization_id,
+                CameraCalibration.active.is_(True),
+            )
+        )
         if not calibration or calibration.ground_plane_units not in {"meter", "meters", "m"}:
-            raise HTTPException(status_code=409, detail={"code": "CAMERA_CALIBRATION_REQUIRED", "message": "This safety rule requires metric camera calibration."})
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "CAMERA_CALIBRATION_REQUIRED",
+                    "message": "This safety rule requires metric camera calibration.",
+                },
+            )
     row = SafetyRule(organization_id=context.organization_id, **payload.model_dump())
     db.add(row)
     db.flush()
     request_id, ip = _audit_request(request)
-    record_audit(db, context.organization_id, context.user.id, "rule.create", "safety_rule", row.id, new_state=payload.model_dump(mode="json"), request_id=request_id, ip_metadata=ip)
+    record_audit(
+        db,
+        context.organization_id,
+        context.user.id,
+        "rule.create",
+        "safety_rule",
+        row.id,
+        new_state=payload.model_dump(mode="json"),
+        request_id=request_id,
+        ip_metadata=ip,
+    )
     db.commit()
     return row
 
 
 @router.get("/turnarounds", response_model=list[TurnaroundOut])
-def list_turnarounds(context: CurrentContext, db: DbSession, status_filter: str | None = Query(None, alias="status"), limit: int = Query(100, ge=1, le=500)) -> list[Turnaround]:
+def list_turnarounds(
+    context: CurrentContext,
+    db: DbSession,
+    status_filter: str | None = Query(None, alias="status"),
+    limit: int = Query(100, ge=1, le=500),
+) -> list[Turnaround]:
     query = select(Turnaround).where(Turnaround.organization_id == context.organization_id)
     if status_filter:
         query = query.where(Turnaround.status == status_filter)
@@ -317,7 +515,11 @@ def list_turnarounds(context: CurrentContext, db: DbSession, status_filter: str 
 
 
 @router.post("/turnarounds", response_model=TurnaroundOut, status_code=201)
-def create_turnaround(payload: TurnaroundCreate, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("turnarounds.manage"))]) -> Turnaround:
+def create_turnaround(
+    payload: TurnaroundCreate,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("turnarounds.manage"))],
+) -> Turnaround:
     _ensure_tenant(db.get(Airport, payload.airport_id), context)
     _ensure_tenant(db.get(Stand, payload.stand_id), context)
     row = Turnaround(organization_id=context.organization_id, **payload.model_dump())
@@ -329,9 +531,32 @@ def create_turnaround(payload: TurnaroundCreate, db: DbSession, context: Annotat
 @router.get("/turnarounds/{turnaround_id}")
 def get_turnaround(turnaround_id: str, context: CurrentContext, db: DbSession) -> dict[str, Any]:
     row = _ensure_tenant(db.get(Turnaround, turnaround_id), context)
-    milestones = list(db.scalars(select(TurnaroundMilestone).where(TurnaroundMilestone.turnaround_id == row.id, TurnaroundMilestone.organization_id == context.organization_id).order_by(TurnaroundMilestone.timestamp_seconds)))
-    alerts = list(db.scalars(select(SafetyAlert).where(SafetyAlert.turnaround_id == row.id, SafetyAlert.organization_id == context.organization_id).order_by(SafetyAlert.timestamp_seconds)))
-    active_high = sum(1 for alert in alerts if alert.severity in {"high", "critical"} and alert.status in {"new", "acknowledged", "under_review", "escalated"})
+    milestones = list(
+        db.scalars(
+            select(TurnaroundMilestone)
+            .where(
+                TurnaroundMilestone.turnaround_id == row.id,
+                TurnaroundMilestone.organization_id == context.organization_id,
+            )
+            .order_by(TurnaroundMilestone.timestamp_seconds)
+        )
+    )
+    alerts = list(
+        db.scalars(
+            select(SafetyAlert)
+            .where(
+                SafetyAlert.turnaround_id == row.id,
+                SafetyAlert.organization_id == context.organization_id,
+            )
+            .order_by(SafetyAlert.timestamp_seconds)
+        )
+    )
+    active_high = sum(
+        1
+        for alert in alerts
+        if alert.severity in {"high", "critical"}
+        and alert.status in {"new", "acknowledged", "under_review", "escalated"}
+    )
     milestone_types = {m.milestone_type for m in milestones}
     readiness = evaluate_readiness(milestone_types, active_high)
     kpis: dict[str, Any] = {
@@ -341,7 +566,9 @@ def get_turnaround(turnaround_id: str, context: CurrentContext, db: DbSession) -
         "manual_corrections": sum(1 for m in milestones if m.manual_override),
     }
     if row.actual_on_block and row.actual_off_block:
-        kpis["turnaround_duration_minutes"] = (row.actual_off_block - row.actual_on_block).total_seconds() / 60
+        kpis["turnaround_duration_minutes"] = (
+            row.actual_off_block - row.actual_on_block
+        ).total_seconds() / 60
     return {
         "turnaround": TurnaroundOut.model_validate(row),
         "milestones": [MilestoneOut.model_validate(m) for m in milestones],
@@ -380,7 +607,9 @@ def upload_video(
             if written > max_bytes:
                 handle.close()
                 destination.unlink(missing_ok=True)
-                raise HTTPException(status_code=413, detail="Uploaded video exceeds configured size limit")
+                raise HTTPException(
+                    status_code=413, detail="Uploaded video exceeds configured size limit"
+                )
             handle.write(chunk)
     try:
         metadata = probe_video(destination)
@@ -401,7 +630,15 @@ def upload_video(
     )
     db.add(video)
     db.flush()
-    job = ProcessingJob(organization_id=context.organization_id, camera_id=camera.id, video_id=video.id, turnaround_id=turnaround_id, status="queued", progress=0.0, detector_backend=detector_backend)
+    job = ProcessingJob(
+        organization_id=context.organization_id,
+        camera_id=camera.id,
+        video_id=video.id,
+        turnaround_id=turnaround_id,
+        status="queued",
+        progress=0.0,
+        detector_backend=detector_backend,
+    )
     db.add(job)
     db.commit()
     if run_now:
@@ -410,8 +647,17 @@ def upload_video(
 
 
 @router.get("/processing-jobs", response_model=list[ProcessingJobOut])
-def list_jobs(context: CurrentContext, db: DbSession, limit: int = Query(100, ge=1, le=500)) -> list[ProcessingJob]:
-    return list(db.scalars(select(ProcessingJob).where(ProcessingJob.organization_id == context.organization_id).order_by(ProcessingJob.created_at.desc()).limit(limit)))
+def list_jobs(
+    context: CurrentContext, db: DbSession, limit: int = Query(100, ge=1, le=500)
+) -> list[ProcessingJob]:
+    return list(
+        db.scalars(
+            select(ProcessingJob)
+            .where(ProcessingJob.organization_id == context.organization_id)
+            .order_by(ProcessingJob.created_at.desc())
+            .limit(limit)
+        )
+    )
 
 
 @router.get("/processing-jobs/{job_id}", response_model=ProcessingJobOut)
@@ -420,7 +666,11 @@ def get_job(job_id: str, context: CurrentContext, db: DbSession) -> ProcessingJo
 
 
 @router.post("/processing-jobs/{job_id}/run", response_model=ProcessingJobOut)
-def run_job(job_id: str, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("videos.process"))]) -> ProcessingJob:
+def run_job(
+    job_id: str,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("videos.process"))],
+) -> ProcessingJob:
     job = _ensure_tenant(db.get(ProcessingJob, job_id), context)
     if job.status not in {"queued", "failed", "cancelled"}:
         raise HTTPException(status_code=409, detail="Job is already running or completed")
@@ -430,7 +680,11 @@ def run_job(job_id: str, db: DbSession, context: Annotated[AuthContext, Depends(
 
 
 @router.post("/processing-jobs/{job_id}/cancel", response_model=ProcessingJobOut)
-def cancel_job(job_id: str, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("videos.process"))]) -> ProcessingJob:
+def cancel_job(
+    job_id: str,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("videos.process"))],
+) -> ProcessingJob:
     job = _ensure_tenant(db.get(ProcessingJob, job_id), context)
     if job.status in {"completed", "failed", "cancelled"}:
         return job
@@ -448,7 +702,7 @@ async def job_events(job_id: str, context: CurrentContext, db: DbSession) -> Str
             db.expire_all()
             job = db.get(ProcessingJob, job_id)
             if not job:
-                yield "event: error\ndata: {\"message\":\"Job not found\"}\n\n"
+                yield 'event: error\ndata: {"message":"Job not found"}\n\n'
                 return
             payload = ProcessingJobOut.model_validate(job).model_dump(mode="json")
             yield f"event: progress\ndata: {json.dumps(payload)}\n\n"
@@ -460,9 +714,18 @@ async def job_events(job_id: str, context: CurrentContext, db: DbSession) -> Str
 
 
 @router.get("/tracks", response_model=list[TrackOut])
-def list_tracks(context: CurrentContext, db: DbSession, processing_job_id: str, start_seconds: float | None = None, end_seconds: float | None = None) -> list[ObjectTrack]:
+def list_tracks(
+    context: CurrentContext,
+    db: DbSession,
+    processing_job_id: str,
+    start_seconds: float | None = None,
+    end_seconds: float | None = None,
+) -> list[ObjectTrack]:
     _ensure_tenant(db.get(ProcessingJob, processing_job_id), context)
-    query = select(ObjectTrack).where(ObjectTrack.organization_id == context.organization_id, ObjectTrack.processing_job_id == processing_job_id)
+    query = select(ObjectTrack).where(
+        ObjectTrack.organization_id == context.organization_id,
+        ObjectTrack.processing_job_id == processing_job_id,
+    )
     if start_seconds is not None:
         query = query.where(ObjectTrack.end_seconds >= start_seconds)
     if end_seconds is not None:
@@ -471,7 +734,13 @@ def list_tracks(context: CurrentContext, db: DbSession, processing_job_id: str, 
 
 
 @router.get("/alerts", response_model=list[AlertOut])
-def list_alerts(context: CurrentContext, db: DbSession, status_filter: str | None = Query(None, alias="status"), severity: str | None = None, limit: int = Query(200, ge=1, le=1000)) -> list[SafetyAlert]:
+def list_alerts(
+    context: CurrentContext,
+    db: DbSession,
+    status_filter: str | None = Query(None, alias="status"),
+    severity: str | None = None,
+    limit: int = Query(200, ge=1, le=1000),
+) -> list[SafetyAlert]:
     query = select(SafetyAlert).where(SafetyAlert.organization_id == context.organization_id)
     if status_filter:
         query = query.where(SafetyAlert.status == status_filter)
@@ -481,19 +750,60 @@ def list_alerts(context: CurrentContext, db: DbSession, status_filter: str | Non
 
 
 @router.patch("/alerts/{alert_id}", response_model=AlertOut)
-def review_alert(alert_id: str, payload: AlertReview, request: Request, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("alerts.resolve"))]) -> SafetyAlert:
-    allowed = {"acknowledged", "under_review", "confirmed", "false_positive", "resolved", "escalated", "dismissed"}
+def review_alert(
+    alert_id: str,
+    payload: AlertReview,
+    request: Request,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("alerts.resolve"))],
+) -> SafetyAlert:
+    allowed = {
+        "acknowledged",
+        "under_review",
+        "confirmed",
+        "false_positive",
+        "resolved",
+        "escalated",
+        "dismissed",
+    }
     if payload.status not in allowed:
         raise HTTPException(status_code=422, detail=f"Unsupported alert status: {payload.status}")
     alert = _ensure_tenant(db.get(SafetyAlert, alert_id), context)
-    previous = {"status": alert.status, "review_notes": alert.review_notes, "resolution_reason": alert.resolution_reason}
+    previous = {
+        "status": alert.status,
+        "review_notes": alert.review_notes,
+        "resolution_reason": alert.resolution_reason,
+    }
     alert.status = payload.status
     alert.review_notes = payload.notes
     alert.resolution_reason = payload.resolution_reason
     alert.assigned_reviewer_id = context.user.id
-    db.add(ReviewDecision(organization_id=context.organization_id, resource_type="safety_alert", resource_id=alert.id, reviewer_id=context.user.id, decision=payload.status, previous_value=previous, corrected_value=payload.model_dump(), reason=payload.notes or payload.resolution_reason or "Alert lifecycle update"))
+    db.add(
+        ReviewDecision(
+            organization_id=context.organization_id,
+            resource_type="safety_alert",
+            resource_id=alert.id,
+            reviewer_id=context.user.id,
+            decision=payload.status,
+            previous_value=previous,
+            corrected_value=payload.model_dump(),
+            reason=payload.notes or payload.resolution_reason or "Alert lifecycle update",
+        )
+    )
     request_id, ip = _audit_request(request)
-    record_audit(db, context.organization_id, context.user.id, f"alert.{payload.status}", "safety_alert", alert.id, previous_state=previous, new_state=payload.model_dump(), reason=payload.resolution_reason, request_id=request_id, ip_metadata=ip)
+    record_audit(
+        db,
+        context.organization_id,
+        context.user.id,
+        f"alert.{payload.status}",
+        "safety_alert",
+        alert.id,
+        previous_state=previous,
+        new_state=payload.model_dump(),
+        reason=payload.resolution_reason,
+        request_id=request_id,
+        ip_metadata=ip,
+    )
     db.commit()
     return alert
 
@@ -526,7 +836,9 @@ def create_incident(
         )
     )
     if existing:
-        raise HTTPException(status_code=409, detail="An active incident already exists for this alert")
+        raise HTTPException(
+            status_code=409, detail="An active incident already exists for this alert"
+        )
     if payload.assigned_to_id:
         assignee = _ensure_tenant(
             db.scalar(
@@ -615,7 +927,9 @@ def update_incident(
             )
         )
         if not membership:
-            raise HTTPException(status_code=422, detail="Incident assignee is not in this organization")
+            raise HTTPException(
+                status_code=422, detail="Incident assignee is not in this organization"
+            )
     for field, value in updates.items():
         setattr(incident, field, value)
     request_id, ip = _audit_request(request)
@@ -671,39 +985,161 @@ def add_incident_note(
 
 
 @router.get("/milestones", response_model=list[MilestoneOut])
-def list_milestones(context: CurrentContext, db: DbSession, turnaround_id: str) -> list[TurnaroundMilestone]:
+def list_milestones(
+    context: CurrentContext, db: DbSession, turnaround_id: str
+) -> list[TurnaroundMilestone]:
     _ensure_tenant(db.get(Turnaround, turnaround_id), context)
-    return list(db.scalars(select(TurnaroundMilestone).where(TurnaroundMilestone.organization_id == context.organization_id, TurnaroundMilestone.turnaround_id == turnaround_id).order_by(TurnaroundMilestone.timestamp_seconds)))
+    return list(
+        db.scalars(
+            select(TurnaroundMilestone)
+            .where(
+                TurnaroundMilestone.organization_id == context.organization_id,
+                TurnaroundMilestone.turnaround_id == turnaround_id,
+            )
+            .order_by(TurnaroundMilestone.timestamp_seconds)
+        )
+    )
 
 
 @router.patch("/milestones/{milestone_id}", response_model=MilestoneOut)
-def correct_milestone(milestone_id: str, payload: MilestoneCorrection, request: Request, db: DbSession, context: Annotated[AuthContext, Depends(require_permission("events.correct"))]) -> TurnaroundMilestone:
+def correct_milestone(
+    milestone_id: str,
+    payload: MilestoneCorrection,
+    request: Request,
+    db: DbSession,
+    context: Annotated[AuthContext, Depends(require_permission("events.correct"))],
+) -> TurnaroundMilestone:
     milestone = _ensure_tenant(db.get(TurnaroundMilestone, milestone_id), context)
-    previous = {"milestone_type": milestone.milestone_type, "timestamp_seconds": milestone.timestamp_seconds, "observation_kind": milestone.observation_kind}
+    previous = {
+        "milestone_type": milestone.milestone_type,
+        "timestamp_seconds": milestone.timestamp_seconds,
+        "observation_kind": milestone.observation_kind,
+    }
     milestone.milestone_type = payload.milestone_type or milestone.milestone_type
     milestone.timestamp_seconds = payload.timestamp_seconds
     milestone.manual_override = True
     milestone.override_reason = payload.reason
     milestone.reviewer_id = context.user.id
     milestone.observation_kind = "manual_correction"
-    db.add(ReviewDecision(organization_id=context.organization_id, resource_type="turnaround_milestone", resource_id=milestone.id, reviewer_id=context.user.id, decision="corrected", previous_value=previous, corrected_value=payload.model_dump(), reason=payload.reason))
+    db.add(
+        ReviewDecision(
+            organization_id=context.organization_id,
+            resource_type="turnaround_milestone",
+            resource_id=milestone.id,
+            reviewer_id=context.user.id,
+            decision="corrected",
+            previous_value=previous,
+            corrected_value=payload.model_dump(),
+            reason=payload.reason,
+        )
+    )
     request_id, ip = _audit_request(request)
-    record_audit(db, context.organization_id, context.user.id, "milestone.correct", "turnaround_milestone", milestone.id, previous_state=previous, new_state=payload.model_dump(), reason=payload.reason, request_id=request_id, ip_metadata=ip)
+    record_audit(
+        db,
+        context.organization_id,
+        context.user.id,
+        "milestone.correct",
+        "turnaround_milestone",
+        milestone.id,
+        previous_state=previous,
+        new_state=payload.model_dump(),
+        reason=payload.reason,
+        request_id=request_id,
+        ip_metadata=ip,
+    )
     db.commit()
     return milestone
 
 
 @router.get("/dashboard")
 def dashboard(context: CurrentContext, db: DbSession) -> dict[str, Any]:
-    active_turnarounds = db.scalar(select(func.count()).select_from(Turnaround).where(Turnaround.organization_id == context.organization_id, Turnaround.status.in_(["aircraft_approaching", "on_stand", "servicing", "boarding", "departure_preparation", "pushback"]))) or 0
-    active_alerts = db.scalar(select(func.count()).select_from(SafetyAlert).where(SafetyAlert.organization_id == context.organization_id, SafetyAlert.status.in_(["new", "acknowledged", "under_review", "escalated"]))) or 0
-    high_alerts = db.scalar(select(func.count()).select_from(SafetyAlert).where(SafetyAlert.organization_id == context.organization_id, SafetyAlert.severity.in_(["high", "critical"]), SafetyAlert.status.in_(["new", "acknowledged", "under_review", "escalated"]))) or 0
-    offline_cameras = db.scalar(select(func.count()).select_from(Camera).where(Camera.organization_id == context.organization_id, Camera.status.in_(["offline", "degraded"]))) or 0
-    running_jobs = db.scalar(select(func.count()).select_from(ProcessingJob).where(ProcessingJob.organization_id == context.organization_id, ProcessingJob.status.in_(["queued", "preparing", "running"]))) or 0
-    severity_rows = db.execute(select(SafetyAlert.severity, func.count()).where(SafetyAlert.organization_id == context.organization_id).group_by(SafetyAlert.severity)).all()
+    active_turnarounds = (
+        db.scalar(
+            select(func.count())
+            .select_from(Turnaround)
+            .where(
+                Turnaround.organization_id == context.organization_id,
+                Turnaround.status.in_(
+                    [
+                        "aircraft_approaching",
+                        "on_stand",
+                        "servicing",
+                        "boarding",
+                        "departure_preparation",
+                        "pushback",
+                    ]
+                ),
+            )
+        )
+        or 0
+    )
+    active_alerts = (
+        db.scalar(
+            select(func.count())
+            .select_from(SafetyAlert)
+            .where(
+                SafetyAlert.organization_id == context.organization_id,
+                SafetyAlert.status.in_(["new", "acknowledged", "under_review", "escalated"]),
+            )
+        )
+        or 0
+    )
+    high_alerts = (
+        db.scalar(
+            select(func.count())
+            .select_from(SafetyAlert)
+            .where(
+                SafetyAlert.organization_id == context.organization_id,
+                SafetyAlert.severity.in_(["high", "critical"]),
+                SafetyAlert.status.in_(["new", "acknowledged", "under_review", "escalated"]),
+            )
+        )
+        or 0
+    )
+    offline_cameras = (
+        db.scalar(
+            select(func.count())
+            .select_from(Camera)
+            .where(
+                Camera.organization_id == context.organization_id,
+                Camera.status.in_(["offline", "degraded"]),
+            )
+        )
+        or 0
+    )
+    running_jobs = (
+        db.scalar(
+            select(func.count())
+            .select_from(ProcessingJob)
+            .where(
+                ProcessingJob.organization_id == context.organization_id,
+                ProcessingJob.status.in_(["queued", "preparing", "running"]),
+            )
+        )
+        or 0
+    )
+    severity_rows = db.execute(
+        select(SafetyAlert.severity, func.count())
+        .where(SafetyAlert.organization_id == context.organization_id)
+        .group_by(SafetyAlert.severity)
+    ).all()
     alerts_by_severity: dict[str, int] = {str(name): int(count) for name, count in severity_rows}
-    recent_alerts = list(db.scalars(select(SafetyAlert).where(SafetyAlert.organization_id == context.organization_id).order_by(SafetyAlert.created_at.desc()).limit(8)))
-    recent_jobs = list(db.scalars(select(ProcessingJob).where(ProcessingJob.organization_id == context.organization_id).order_by(ProcessingJob.created_at.desc()).limit(8)))
+    recent_alerts = list(
+        db.scalars(
+            select(SafetyAlert)
+            .where(SafetyAlert.organization_id == context.organization_id)
+            .order_by(SafetyAlert.created_at.desc())
+            .limit(8)
+        )
+    )
+    recent_jobs = list(
+        db.scalars(
+            select(ProcessingJob)
+            .where(ProcessingJob.organization_id == context.organization_id)
+            .order_by(ProcessingJob.created_at.desc())
+            .limit(8)
+        )
+    )
     return {
         "kpis": {
             "active_turnarounds": active_turnarounds,
@@ -721,8 +1157,29 @@ def dashboard(context: CurrentContext, db: DbSession) -> dict[str, Any]:
 
 @router.get("/models")
 def list_models(context: CurrentContext, db: DbSession) -> list[dict[str, Any]]:
-    rows = list(db.scalars(select(ModelVersion).where(ModelVersion.organization_id == context.organization_id).order_by(ModelVersion.created_at.desc())))
-    return [{"id": x.id, "name": x.name, "version": x.version, "framework": x.framework, "input_resolution": x.input_resolution, "class_list": x.class_list, "checkpoint_checksum": x.checkpoint_checksum, "validation_metrics": x.validation_metrics, "deployment_status": x.deployment_status, "safe_serialization": x.safe_serialization, "created_at": x.created_at} for x in rows]
+    rows = list(
+        db.scalars(
+            select(ModelVersion)
+            .where(ModelVersion.organization_id == context.organization_id)
+            .order_by(ModelVersion.created_at.desc())
+        )
+    )
+    return [
+        {
+            "id": x.id,
+            "name": x.name,
+            "version": x.version,
+            "framework": x.framework,
+            "input_resolution": x.input_resolution,
+            "class_list": x.class_list,
+            "checkpoint_checksum": x.checkpoint_checksum,
+            "validation_metrics": x.validation_metrics,
+            "deployment_status": x.deployment_status,
+            "safe_serialization": x.safe_serialization,
+            "created_at": x.created_at,
+        }
+        for x in rows
+    ]
 
 
 @router.post("/models", status_code=201)
@@ -732,8 +1189,15 @@ def register_model(
     db: DbSession,
     context: Annotated[AuthContext, Depends(require_permission("models.manage"))],
 ) -> dict[str, Any]:
-    if payload.checkpoint_path and Path(payload.checkpoint_path).suffix.lower() not in {".onnx", ".safetensors"} and payload.safe_serialization:
-        raise HTTPException(status_code=422, detail="Safe model registration accepts ONNX or safetensors. Pickle-based checkpoints require isolated review and safe_serialization=false.")
+    if (
+        payload.checkpoint_path
+        and Path(payload.checkpoint_path).suffix.lower() not in {".onnx", ".safetensors"}
+        and payload.safe_serialization
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Safe model registration accepts ONNX or safetensors. Pickle-based checkpoints require isolated review and safe_serialization=false.",
+        )
     row = ModelVersion(organization_id=context.organization_id, **payload.model_dump())
     db.add(row)
     db.flush()
@@ -762,9 +1226,7 @@ def register_model(
 
 
 @router.get("/model-deployments", response_model=list[ModelDeploymentOut])
-def list_model_deployments(
-    context: CurrentContext, db: DbSession
-) -> list[ModelDeployment]:
+def list_model_deployments(context: CurrentContext, db: DbSession) -> list[ModelDeployment]:
     return list(
         db.scalars(
             select(ModelDeployment)
@@ -802,9 +1264,7 @@ def create_model_deployment(
     if payload.camera_id:
         previous_query = previous_query.where(ModelDeployment.camera_id == payload.camera_id)
     else:
-        previous_query = previous_query.where(
-            ModelDeployment.edge_node_id == payload.edge_node_id
-        )
+        previous_query = previous_query.where(ModelDeployment.edge_node_id == payload.edge_node_id)
     previous = list(db.scalars(previous_query))
     for deployment in previous:
         deployment.status = "superseded"
@@ -988,9 +1448,32 @@ def edge_sync(
 
 
 @router.get("/audit-logs")
-def list_audit_logs(context: Annotated[AuthContext, Depends(require_permission("audit.read"))], db: DbSession, limit: int = Query(200, ge=1, le=1000)) -> list[dict[str, Any]]:
-    rows = list(db.scalars(select(AuditLog).where(AuditLog.organization_id == context.organization_id).order_by(AuditLog.created_at.desc()).limit(limit)))
-    return [{"id": x.id, "actor_id": x.actor_id, "action": x.action, "resource_type": x.resource_type, "resource_id": x.resource_id, "reason": x.reason, "request_id": x.request_id, "created_at": x.created_at} for x in rows]
+def list_audit_logs(
+    context: Annotated[AuthContext, Depends(require_permission("audit.read"))],
+    db: DbSession,
+    limit: int = Query(200, ge=1, le=1000),
+) -> list[dict[str, Any]]:
+    rows = list(
+        db.scalars(
+            select(AuditLog)
+            .where(AuditLog.organization_id == context.organization_id)
+            .order_by(AuditLog.created_at.desc())
+            .limit(limit)
+        )
+    )
+    return [
+        {
+            "id": x.id,
+            "actor_id": x.actor_id,
+            "action": x.action,
+            "resource_type": x.resource_type,
+            "resource_id": x.resource_id,
+            "reason": x.reason,
+            "request_id": x.request_id,
+            "created_at": x.created_at,
+        }
+        for x in rows
+    ]
 
 
 @router.get("/reports/alerts.csv")
@@ -1006,7 +1489,19 @@ def alert_report(
     rows = list(db.scalars(query.order_by(SafetyAlert.created_at.desc())))
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(["alert_id", "camera_id", "stand_id", "turnaround_id", "severity", "confidence", "status", "timestamp_seconds", "created_at"])
+    writer.writerow(
+        [
+            "alert_id",
+            "camera_id",
+            "stand_id",
+            "turnaround_id",
+            "severity",
+            "confidence",
+            "status",
+            "timestamp_seconds",
+            "created_at",
+        ]
+    )
     for row in rows:
         writer.writerow(
             [
@@ -1050,7 +1545,13 @@ def get_evidence(
     context: Annotated[AuthContext, Depends(require_permission("alerts.read"))],
 ) -> FileResponse:
     alert = _ensure_tenant(db.get(SafetyAlert, alert_id), context)
-    path_value = alert.evidence_snapshot_path if asset == "snapshot" else alert.evidence_clip_path if asset == "clip" else None
+    path_value = (
+        alert.evidence_snapshot_path
+        if asset == "snapshot"
+        else alert.evidence_clip_path
+        if asset == "clip"
+        else None
+    )
     if not path_value:
         raise HTTPException(status_code=404, detail="Evidence asset not available")
     path = Path(path_value).resolve()

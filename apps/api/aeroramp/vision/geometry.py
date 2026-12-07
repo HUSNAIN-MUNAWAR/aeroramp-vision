@@ -40,7 +40,10 @@ def line_crossed(
 
 
 def estimate_speed(
-    previous: tuple[float, float], current: tuple[float, float], delta_seconds: float, scale: float | None
+    previous: tuple[float, float],
+    current: tuple[float, float],
+    delta_seconds: float,
+    scale: float | None,
 ) -> float | None:
     if scale is None or delta_seconds <= 0:
         return None
@@ -56,7 +59,10 @@ def angle_difference(a: float, b: float) -> float:
 
 
 def closest_point_of_approach(
-    p1: tuple[float, float], v1: tuple[float, float], p2: tuple[float, float], v2: tuple[float, float]
+    p1: tuple[float, float],
+    v1: tuple[float, float],
+    p2: tuple[float, float],
+    v2: tuple[float, float],
 ) -> ClosestApproach:
     relative_position = np.array(p1, dtype=float) - np.array(p2, dtype=float)
     relative_velocity = np.array(v1, dtype=float) - np.array(v2, dtype=float)

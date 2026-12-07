@@ -32,8 +32,13 @@ async def lifespan(_: FastAPI):
         Base.metadata.create_all(bind=engine)
     yield
 
-REQUEST_COUNT = Counter("aeroramp_http_requests_total", "HTTP requests", ["method", "path", "status"])
-REQUEST_LATENCY = Histogram("aeroramp_http_request_seconds", "HTTP request latency", ["method", "path"])
+
+REQUEST_COUNT = Counter(
+    "aeroramp_http_requests_total", "HTTP requests", ["method", "path", "status"]
+)
+REQUEST_LATENCY = Histogram(
+    "aeroramp_http_request_seconds", "HTTP request latency", ["method", "path"]
+)
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
@@ -41,7 +46,9 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self.requests: dict[str, deque[float]] = defaultdict(deque)
 
-    async def dispatch(self, request: Request, call_next: Callable[[Request], Awaitable[Any]]) -> Any:
+    async def dispatch(
+        self, request: Request, call_next: Callable[[Request], Awaitable[Any]]
+    ) -> Any:
         started = time.perf_counter()
         request_id = request.headers.get("x-request-id", f"req_{uuid.uuid4().hex[:16]}")
         request.state.request_id = request_id
@@ -51,7 +58,16 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         while queue and now - queue[0] > 60:
             queue.popleft()
         if len(queue) >= settings.request_rate_limit_per_minute:
-            return JSONResponse(status_code=429, content={"error": {"code": "RATE_LIMITED", "message": "Too many requests", "request_id": request_id}})
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests",
+                        "request_id": request_id,
+                    }
+                },
+            )
         queue.append(now)
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
@@ -59,7 +75,9 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+        )
         route = request.url.path
         REQUEST_COUNT.labels(request.method, route, response.status_code).inc()
         REQUEST_LATENCY.labels(request.method, route).observe(time.perf_counter() - started)
@@ -88,12 +106,33 @@ app.include_router(router)
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-    return JSONResponse(status_code=422, content={"error": {"code": "VALIDATION_ERROR", "message": "Request validation failed", "details": exc.errors(), "request_id": getattr(request.state, "request_id", "unknown")}})
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": {
+                "code": "VALIDATION_ERROR",
+                "message": "Request validation failed",
+                "details": exc.errors(),
+                "request_id": getattr(request.state, "request_id", "unknown"),
+            }
+        },
+    )
 
 
 @app.exception_handler(Exception)
 async def unhandled_error(request: Request, exc: Exception) -> JSONResponse:
-    return JSONResponse(status_code=500, content={"error": {"code": "INTERNAL_ERROR", "message": str(exc) if settings.environment == "development" else "Unexpected server error", "request_id": getattr(request.state, "request_id", "unknown")}})
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": str(exc)
+                if settings.environment == "development"
+                else "Unexpected server error",
+                "request_id": getattr(request.state, "request_id", "unknown"),
+            }
+        },
+    )
 
 
 @app.get("/health/live")
@@ -108,7 +147,10 @@ def readiness() -> JSONResponse:
             connection.execute(text("SELECT 1"))
         return JSONResponse({"status": "ready", "database": "available"})
     except Exception as exc:
-        return JSONResponse(status_code=503, content={"status": "not_ready", "database": "unavailable", "detail": str(exc)})
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "database": "unavailable", "detail": str(exc)},
+        )
 
 
 @app.get("/metrics")

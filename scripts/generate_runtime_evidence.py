@@ -11,9 +11,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import cv2
-from aeroramp.vision.pipeline import probe_video, process_video
 
 ROOT = Path(__file__).resolve().parents[1]
+API_ROOT = ROOT / "apps/api"
+if str(API_ROOT) not in sys.path:
+    sys.path.insert(0, str(API_ROOT))
+
+from aeroramp.vision.pipeline import probe_video, process_video  # noqa: E402
+
 SOURCE = ROOT / "sample-data/dvids-age-public.mp4"
 OUTPUT_DIR = ROOT / "docs/runtime_evidence"
 ANNOTATED = OUTPUT_DIR / "aeroramp-dvids-motion-runtime.mp4"

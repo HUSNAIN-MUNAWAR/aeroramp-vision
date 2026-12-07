@@ -300,7 +300,10 @@ class IncidentCreate(BaseModel):
 
 
 class IncidentUpdate(BaseModel):
-    status: Literal["open", "under_review", "confirmed", "false_positive", "resolved", "escalated"] | None = None
+    status: (
+        Literal["open", "under_review", "confirmed", "false_positive", "resolved", "escalated"]
+        | None
+    ) = None
     classification: str | None = Field(default=None, max_length=64)
     resolution: str | None = None
     assigned_to_id: str | None = None

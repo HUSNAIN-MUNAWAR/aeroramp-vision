@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-22T20:03:17.553171+00:00",
+  "generated_at": "2026-12-07T21:21:34.854985+00:00",
   "environment": {
     "os": "Windows-11-10.0.22631-SP0",
     "python": "3.12.10",
@@ -34,12 +34,12 @@
     "duration_seconds": 36.0,
     "processed_frames": 144,
     "sample_every": 3,
-    "processing_seconds": 11.55378909999854,
-    "processing_fps": 12.463443702639353,
+    "processing_seconds": 3.461705099995015,
+    "processing_fps": 41.59799747246158,
     "detector_backend": "motion",
     "metric_calibration": false,
     "privacy_applied": false,
-    "observation_sha256": "04a3c8b97166a0cf474833649c2bc9bc204e0d87a326b85d9f6ecb6643cf2485",
+    "observation_sha256": "9106abf6edf2312d5cb1fc1136df12d787d0310c7d7aa7230634ea585851f451",
     "track_count": 69,
     "observation_frames": 144,
     "track_trace_rows": 1272,
@@ -71,7 +71,7 @@
     "observations": {
       "path": "docs/runtime_evidence/aeroramp-dvids-motion-observations.json.gz",
       "bytes": 18713,
-      "sha256": "04a3c8b97166a0cf474833649c2bc9bc204e0d87a326b85d9f6ecb6643cf2485"
+      "sha256": "9106abf6edf2312d5cb1fc1136df12d787d0310c7d7aa7230634ea585851f451"
     }
   },
   "claim_boundary": [

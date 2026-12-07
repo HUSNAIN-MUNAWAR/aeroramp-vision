@@ -13,8 +13,20 @@ def cleanup(raw_video_days: int, evidence_days: int, dry_run: bool = True) -> di
     now = datetime.now(UTC)
     deleted = {"raw_videos": 0, "evidence_assets": 0}
     with SessionLocal() as db:
-        videos = list(db.scalars(select(UploadedVideo).where(UploadedVideo.created_at < now - timedelta(days=raw_video_days))))
-        assets = list(db.scalars(select(EvidenceAsset).where(EvidenceAsset.created_at < now - timedelta(days=evidence_days))))
+        videos = list(
+            db.scalars(
+                select(UploadedVideo).where(
+                    UploadedVideo.created_at < now - timedelta(days=raw_video_days)
+                )
+            )
+        )
+        assets = list(
+            db.scalars(
+                select(EvidenceAsset).where(
+                    EvidenceAsset.created_at < now - timedelta(days=evidence_days)
+                )
+            )
+        )
         for video_row in videos:
             if not dry_run:
                 Path(video_row.storage_path).unlink(missing_ok=True)

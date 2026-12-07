@@ -10,7 +10,9 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     try:
         from ultralytics import YOLO  # type: ignore[import-not-found]
     except ImportError as exc:
-        raise RuntimeError("Install the optional evaluation dependencies with pip install -e '.[yolo]'") from exc
+        raise RuntimeError(
+            "Install the optional evaluation dependencies with pip install -e '.[yolo]'"
+        ) from exc
     if not args.checkpoint.exists():
         raise FileNotFoundError(args.checkpoint)
     if not args.data.exists():
