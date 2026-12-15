@@ -146,10 +146,14 @@ def readiness() -> JSONResponse:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
         return JSONResponse({"status": "ready", "database": "available"})
-    except Exception as exc:
+    except Exception:
         return JSONResponse(
             status_code=503,
-            content={"status": "not_ready", "database": "unavailable", "detail": str(exc)},
+            content={
+                "status": "not_ready",
+                "database": "unavailable",
+                "detail": "Database readiness check failed",
+            },
         )
 
 
