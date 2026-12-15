@@ -186,20 +186,28 @@ def login(payload: LoginRequest, request: Request, db: DbSession) -> TokenRespon
 
 
 @router.post("/auth/refresh", response_model=TokenResponse)
-def refresh(refresh_token: Annotated[str, Form()]) -> TokenResponse:
+def refresh(refresh_token: Annotated[str, Form()], db: DbSession) -> TokenResponse:
     try:
         payload = decode_token(refresh_token, expected_type="refresh")
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=401, detail="Invalid refresh token") from exc
+    user = db.get(User, payload.get("sub"))
+    organization_id = str(payload.get("org"))
+    role = str(payload.get("role"))
+    membership = db.scalar(
+        select(OrganizationMembership).where(
+            OrganizationMembership.user_id == getattr(user, "id", None),
+            OrganizationMembership.organization_id == organization_id,
+            OrganizationMembership.role == role,
+        )
+    )
+    if not user or not user.active or membership is None:
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
     return TokenResponse(
-        access_token=create_token(
-            str(payload["sub"]), str(payload["org"]), str(payload["role"]), "access"
-        ),
-        refresh_token=create_token(
-            str(payload["sub"]), str(payload["org"]), str(payload["role"]), "refresh"
-        ),
-        organization_id=str(payload["org"]),
-        role=str(payload["role"]),
+        access_token=create_token(str(user.id), organization_id, role, "access"),
+        refresh_token=create_token(str(user.id), organization_id, role, "refresh"),
+        organization_id=organization_id,
+        role=role,
     )
 
 
